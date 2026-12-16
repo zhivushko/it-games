@@ -10,8 +10,10 @@ from app.sudoku.router import router as sudoku_router
 
 
 def run_startup_seeders() -> None:
-    """Точка вызова сидеров БД при старте приложения (подключается после реализации models/parsers)."""
-    pass
+    """Вызов сидеров БД при старте приложения."""
+    from app.parsers.seeder import seed_all
+
+    seed_all()
 
 
 @asynccontextmanager

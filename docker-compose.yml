@@ -3,8 +3,10 @@ services:
     build: ./backend
     ports:
       - "8000:8000"
+    environment:
+      - JWT_SECRET=omskodoku-jwt-secret-2026
     volumes:
-      - ./data:/app/data:ro
+      - ./data:/app/data
     restart: unless-stopped
 
   frontend:
