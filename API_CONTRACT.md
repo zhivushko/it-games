@@ -5,20 +5,84 @@
 
 ---
 
-## 1. Схема БД (`data/omskodoku.db`)
+## 1. Схема БД (`data/omskodoku.db`, SQLite + SQLAlchemy)
+
+> **Точки входа модулей Абрамова:**
+> - `app.models`: `Base`, `engine`, `SessionLocal`, `get_db`, `init_db`, ORM-модели (`User`, `Event`, `Company`, `RatingWeights`, `Card`, `Grid`, `GameSession`, `SessionMove`, `UserStats`) и Pydantic-схемы.
+> - `app.parsers`: `seed_all()` (инициализация таблиц и идемпотентный запуск всех сидеров), `seed_events_from_docx()`, `sync_companies_from_csv()`, `seed_sudoku()`.
 
 ### Дополнительное ТЗ
-- `users`: `id`, `username`, `password_hash`, `role` (`guest` | `partner` | `moderator` | `admin`), `full_name`
-- `events`: `id`, `title`, `date_start`, `date_end`, `month_label`, `target_audience`, `description`, `organizer`, `status` (`approved` | `pending`), `created_by`
-- `companies`: `id`, `inn`, `name`, `region`, `accreditation_status`, `rating_score`
-- `rating_weights`: `w_total_events`, `w_last_year_events`, `w_total_days`, `w_last_year_days`, `w_unique_audiences`
+- `users`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `username` (`VARCHAR(100)`, UNIQUE, NOT NULL)
+  - `password_hash` (`VARCHAR(255)`, NOT NULL)
+  - `role` (`VARCHAR(20)`, NOT NULL, default `'guest'`: `guest` | `partner` | `moderator` | `admin`)
+  - `full_name` (`VARCHAR(255)`, NOT NULL, default `''`)
+- `events`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `title` (`VARCHAR(500)`, NOT NULL)
+  - `date_start` (`DATE`, nullable)
+  - `date_end` (`DATE`, nullable)
+  - `month_label` (`VARCHAR(100)`, NOT NULL, default `''`)
+  - `target_audience` (`VARCHAR(500)`, NOT NULL, default `''`)
+  - `description` (`TEXT`, NOT NULL, default `''`)
+  - `organizer` (`VARCHAR(500)`, NOT NULL, default `''`)
+  - `status` (`VARCHAR(20)`, NOT NULL, default `'approved'`: `approved` | `pending`)
+  - `created_by` (`INTEGER`, FK → `users.id` `ON DELETE SET NULL`, nullable)
+- `companies`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `inn` (`VARCHAR(20)`, UNIQUE, NOT NULL)
+  - `name` (`VARCHAR(500)`, NOT NULL)
+  - `region` (`VARCHAR(150)`, NOT NULL, default `'Омская область'`)
+  - `accreditation_status` (`VARCHAR(50)`, NOT NULL, default `'Действует'`)
+  - `rating_score` (`FLOAT`, NOT NULL, default `0.0`)
+- `rating_weights`:
+  - `id` (`INTEGER`, PK, autoincrement; базовая запись `id=1`)
+  - `w_total_events` (`FLOAT`, NOT NULL, default `0.2`)
+  - `w_last_year_events` (`FLOAT`, NOT NULL, default `0.25`)
+  - `w_total_days` (`FLOAT`, NOT NULL, default `0.15`)
+  - `w_last_year_days` (`FLOAT`, NOT NULL, default `0.2`)
+  - `w_unique_audiences` (`FLOAT`, NOT NULL, default `0.2`)
 
 ### Базовый проект «Омскодоку: Пасьянс» (судоку 3×3)
-- `cards`: `id`, `title`, `row_cat`, `col_cat`, `it_domain`, `explanation`, `source_url`, `status`
-- `grids`: `id`, `play_date`, `row_cats_json`, `col_cats_json`, `deck_json`, `is_solvable`
-- `game_sessions`: `id`, `user_id`, `grid_id`, `status`, `solve_time_sec`, `moves_count`
-- `session_moves`: `id`, `session_id`, `card_id`, `cell_row`, `cell_col`, `is_correct`
-- `user_stats`: `user_id`, `games_played`, `wins_count`, `avg_solve_time_sec`, `best_solve_time_sec`, `intellect_rating`, `current_streak_days`
+- `cards`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `title` (`VARCHAR(255)`, NOT NULL)
+  - `row_cat` (`VARCHAR(120)`, NOT NULL)
+  - `col_cat` (`VARCHAR(120)`, NOT NULL)
+  - `it_domain` (`VARCHAR(120)`, NOT NULL; направления Омска: `ИИ`, `Кибербезопасность`, `Веб-разработка`, `1С`)
+  - `explanation` (`TEXT`, NOT NULL, default `''`)
+  - `source_url` (`VARCHAR(500)`, NOT NULL, default `''`)
+  - `status` (`VARCHAR(30)`, NOT NULL, default `'approved'`: `draft` | `review` | `approved` | `archived`)
+- `grids`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `play_date` (`DATE`, UNIQUE, NOT NULL)
+  - `row_cats_json` (`TEXT`, NOT NULL; JSON-массив из 3 строк категорий)
+  - `col_cats_json` (`TEXT`, NOT NULL; JSON-массив из 3 строк категорий)
+  - `deck_json` (`TEXT`, NOT NULL; JSON-массив из 9 `cards.id`)
+  - `is_solvable` (`BOOLEAN`, NOT NULL, default `TRUE`)
+- `game_sessions`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `user_id` (`INTEGER`, FK → `users.id` `ON DELETE SET NULL`, nullable для гостевого режима)
+  - `grid_id` (`INTEGER`, FK → `grids.id` `ON DELETE CASCADE`, NOT NULL)
+  - `status` (`VARCHAR(30)`, NOT NULL, default `'in_progress'`: `in_progress` | `won` | `deadlock`)
+  - `solve_time_sec` (`INTEGER`, NOT NULL, default `0`)
+  - `moves_count` (`INTEGER`, NOT NULL, default `0`)
+- `session_moves`:
+  - `id` (`INTEGER`, PK, autoincrement)
+  - `session_id` (`INTEGER`, FK → `game_sessions.id` `ON DELETE CASCADE`, NOT NULL)
+  - `card_id` (`INTEGER`, FK → `cards.id` `ON DELETE CASCADE`, NOT NULL)
+  - `cell_row` (`INTEGER`, NOT NULL; `0..2`)
+  - `cell_col` (`INTEGER`, NOT NULL; `0..2`)
+  - `is_correct` (`BOOLEAN`, NOT NULL)
+- `user_stats`:
+  - `user_id` (`INTEGER`, PK / FK → `users.id` `ON DELETE CASCADE`)
+  - `games_played` (`INTEGER`, NOT NULL, default `0`)
+  - `wins_count` (`INTEGER`, NOT NULL, default `0`)
+  - `avg_solve_time_sec` (`FLOAT`, NOT NULL, default `0.0`)
+  - `best_solve_time_sec` (`INTEGER`, nullable)
+  - `intellect_rating` (`INTEGER`, NOT NULL, default `1000`)
+  - `current_streak_days` (`INTEGER`, NOT NULL, default `0`)
 
 ---
 
